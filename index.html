@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ledger — Controle financeiro por cota diária e ciclo</title>
+  <meta name="description" content="Saiba exatamente quanto pode gastar hoje, na semana e no ciclo. Controle financeiro 100% offline, sem mensalidade e sem conectar conta bancária." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%230A0A0B'/%3E%3Cpath fill='%23D9C7A3' d='M44,36 h6 v30 h16 v6 h-22 z'/%3E%3Cpath fill='%238A7C5F' d='M44,72 h22 v3 h-22 z'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #0A0A0B;
+      --surface2: #101012;
+      --surface3: #16161A;
+      --line: rgba(255, 255, 255, 0.09);
+      --line2: rgba(255, 255, 255, 0.16);
+      --ink: #F4F4F6;
+      --ink2: #B2B2BA;
+      --ink3: #9C9CA4;
+      --accent: #D9C7A3;
+      --accent-dark: #8A7C5F;
+      --accent-dim: rgba(217, 199, 163, 0.12);
+      --pos: #7FD1A8;
+      --neg: #E8705F;
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .ambient {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      overflow: hidden;
+    }
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(110px);
+      opacity: 0.15;
+      animation: drift 16s ease-in-out infinite alternate;
+    }
+    .orb-1 { width: 480px; height: 480px; background: var(--accent); top: -180px; right: -100px; }
+    .orb-2 { width: 380px; height: 380px; background: var(--pos); bottom: 5%; left: -140px; opacity: 0.1; animation-delay: -6s; }
+    @keyframes drift {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-28px, 32px) scale(1.07); }
+    }
+
+    .container { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+    header {
+      padding: 16px 0;
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(14px);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(0, 0, 0, 0.84);
+    }
+
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 700;
+      font-size: 1.15rem;
+      letter-spacing: -0.01em;
+    }
+
+    .app-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      border: 1px solid rgba(217, 199, 163, 0.28);
+      box-shadow: 0 6px 20px rgba(217, 199, 163, 0.14);
+      flex-shrink: 0;
+    }
+
+    .nav-cta {
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #0A0A0B;
+      font-weight: 800;
+      font-size: 0.88rem;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .nav-cta:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(217, 199, 163, 0.28); }
+
+    .hero {
+      padding: 64px 0 56px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 48px;
+      align-items: center;
+    }
+
+    .hero-copy > * {
+      opacity: 0;
+      transform: translateY(18px);
+      animation: fadeUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .hero-copy > *:nth-child(1) { animation-delay: 0.05s; }
+    .hero-copy > *:nth-child(2) { animation-delay: 0.14s; }
+    .hero-copy > *:nth-child(3) { animation-delay: 0.22s; }
+    .hero-copy > *:nth-child(4) { animation-delay: 0.30s; }
+    .hero-copy > *:nth-child(5) { animation-delay: 0.38s; }
+    @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--accent-dim);
+      border: 1px solid rgba(217, 199, 163, 0.32);
+      color: var(--accent);
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      font-size: clamp(2.15rem, 4.3vw, 3.3rem);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      margin-bottom: 18px;
+    }
+    h1 span { color: var(--accent); }
+
+    .lead {
+      font-size: 1.08rem;
+      color: var(--ink2);
+      margin-bottom: 28px;
+      max-width: 540px;
+    }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 20px; }
+
+    .btn-primary {
+      position: relative;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 15px 26px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #E5D6B8, var(--accent));
+      color: #0A0A0B;
+      font-weight: 800;
+      font-size: 1rem;
+      box-shadow: 0 12px 32px rgba(217, 199, 163, 0.22);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .btn-primary::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,0.48) 50%, transparent 70%);
+      transform: translateX(-120%);
+      animation: sheen 4.5s ease-in-out infinite;
+    }
+    @keyframes sheen {
+      0%, 65% { transform: translateX(-120%); }
+      100% { transform: translateX(120%); }
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 16px 38px rgba(217, 199, 163, 0.34); }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      padding: 15px 22px;
+      border-radius: 14px;
+      background: var(--surface2);
+      border: 1px solid var(--line2);
+      color: var(--ink);
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .btn-secondary:hover { border-color: var(--accent); transform: translateY(-2px); }
+
+    .meta { font-size: 0.85rem; color: var(--ink3); display: flex; flex-wrap: wrap; gap: 16px; }
+
+    /* Phone Mockup */
+    .phone-wrap { display: flex; justify-content: center; perspective: 1000px; }
+
+    .phone {
+      width: 304px;
+      border-radius: 36px;
+      background: var(--surface);
+      border: 6px solid #1C1C22;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(217, 199, 163, 0.14);
+      padding: 20px 16px 22px;
+      animation: floatPhone 6s ease-in-out infinite;
+      transition: transform 0.25s ease-out;
+    }
+    @keyframes floatPhone {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+
+    .phone-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .phone-top .lbl {
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink3);
+      font-weight: 600;
+    }
+    .offline-tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+
+    .quota-card {
+      background: var(--surface2);
+      border: 1px solid var(--line2);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .quota-lbl { font-size: 0.68rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink3); }
+    .quota-val { font-size: 1.85rem; font-weight: 800; color: var(--accent); letter-spacing: -0.02em; margin: 4px 0 12px; }
+
+    .bar { height: 7px; border-radius: 999px; background: var(--surface3); overflow: hidden; margin-bottom: 9px; }
+    .bar > span {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-dark), var(--accent));
+      border-radius: 999px;
+      animation: fillBar 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards;
+    }
+    @keyframes fillBar { to { width: 65%; } }
+
+    .quota-sub { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--ink3); }
+
+    .mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .mini-box {
+      background: var(--surface2);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .mini-box span { display: block; font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink3); }
+    .mini-box strong { font-size: 0.98rem; margin-top: 3px; display: block; color: var(--ink); }
+
+    .tx-list { display: flex; flex-direction: column; gap: 8px; }
+    .tx {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface2);
+      border: 1px solid var(--line);
+      font-size: 0.8rem;
+    }
+    .tx small { display: block; color: var(--ink3); font-size: 0.68rem; }
+    .tx strong { color: var(--neg); }
+    .tx strong.pos { color: var(--pos); }
+
+    /* Sections */
+    section { padding: 56px 0; }
+    .section-head { max-width: 680px; margin-bottom: 32px; }
+    .section-tag {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); letter-spacing: -0.02em; margin-bottom: 10px; }
+    .section-head p { color: var(--ink2); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+
+    .card {
+      background: var(--surface2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 26px;
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(217, 199, 163, 0.42);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    .card.problem {
+      border-color: rgba(232, 112, 95, 0.26);
+      background: linear-gradient(180deg, rgba(232, 112, 95, 0.06), var(--surface2));
+    }
+    .card.problem:hover { border-color: rgba(232, 112, 95, 0.52); }
+
+    .card-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 16px;
+      font-size: 1.15rem;
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+    .card.problem .card-icon { background: rgba(232, 112, 95, 0.14); color: var(--neg); }
+    .card h3 { font-size: 1.08rem; margin-bottom: 8px; }
+    .card p { color: var(--ink2); font-size: 0.95rem; }
+
+    .step-num {
+      display: inline-grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--accent-dim);
+      color: var(--accent);
+      font-weight: 800;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+
+    .cta-box {
+      background: linear-gradient(135deg, rgba(217, 199, 163, 0.12), rgba(127, 209, 168, 0.06));
+      border: 1px solid rgba(217, 199, 163, 0.32);
+      border-radius: 26px;
+      padding: 44px 28px;
+      text-align: center;
+    }
+    .cta-box .cta-logo { margin: 0 auto 16px; display: block; width: 58px; height: 58px; border-radius: 16px; border: 1px solid rgba(217,199,163,0.3); }
+    .cta-box p { color: var(--ink2); max-width: 520px; margin: 10px auto 24px; }
+
+    footer {
+      padding: 32px 0 44px;
+      border-top: 1px solid var(--line);
+      color: var(--ink3);
+      font-size: 0.85rem;
+      text-align: center;
+    }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .reveal.in { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding-top: 38px; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .hero-copy > *, .reveal { opacity: 1; transform: none; }
+      .bar > span { width: 65%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+  </div>
+
+  <header>
+    <div class="container nav">
+      <div class="brand">
+        <svg class="app-logo" viewBox="0 0 108 108" xmlns="http://www.w3.org/2000/svg" aria-label="Logo Ledger">
+          <rect width="108" height="108" rx="22" fill="#0A0A0B"/>
+          <path fill="#D9C7A3" d="M44,36 h6 v30 h16 v6 h-22 z"/>
+          <path fill="#8A7C5F" d="M44,72 h22 v3 h-22 z"/>
+        </svg>
+        <span>Ledger</span>
+      </div>
+      <a class="nav-cta" href="https://github.com/Andevll/ledger-app/releases/download/v1.5.0/Ledger-1.5.apk">Baixar APK v1.5</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="pill">Android · v1.5 · 100% Offline e Privado</div>
+        <h1>Saiba exatamente quanto você pode <span>gastar hoje</span>.</h1>
+        <p class="lead">
+          O Ledger transforma seu orçamento mensal em cotas claras por dia, semana e ciclo, sem mensalidade, sem nuvem e sem pedir acesso à sua conta bancária.
+        </p>
+        <div class="actions">
+          <a class="btn-primary" href="https://github.com/Andevll/ledger-app/releases/download/v1.5.0/Ledger-1.5.apk">
+            Baixar Ledger APK
+          </a>
+          <a class="btn-secondary" href="#instalar">Como instalar</a>
+        </div>
+        <div class="meta">
+          <span>Versão 1.5 (7,5 MB)</span>
+          <span>Zero permissão de internet</span>
+          <span>Backup local em JSON</span>
+        </div>
+      </div>
+
+      <div class="phone-wrap">
+        <div class="phone" id="phoneCard" aria-label="Prévia animada da interface do Ledger">
+          <div class="phone-top">
+            <span class="lbl">CICLO ATUAL</span>
+            <span class="offline-tag">100% Offline</span>
+          </div>
+          <div class="quota-card">
+            <div class="quota-lbl">COTA DISPONÍVEL HOJE</div>
+            <div class="quota-val" id="quotaVal">R$ 84,50</div>
+            <div class="bar"><span></span></div>
+            <div class="quota-sub">
+              <span>Gasto hoje: R$ 45,50</span>
+              <span>Faltam 11 dias</span>
+            </div>
+          </div>
+          <div class="mini-grid">
+            <div class="mini-box">
+              <span>SEMANA</span>
+              <strong style="color:var(--pos);">R$ 312,00</strong>
+            </div>
+            <div class="mini-box">
+              <span>A RECEBER</span>
+              <strong style="color:var(--accent);">R$ 140,00</strong>
+            </div>
+          </div>
+          <div class="tx-list">
+            <div class="tx">
+              <div>Mercado <small>Variável · Hoje</small></div>
+              <strong>-R$ 45,50</strong>
+            </div>
+            <div class="tx">
+              <div>Jantar (dividido) <small>A receber · Ontem</small></div>
+              <strong class="pos">+R$ 70,00</strong>
+            </div>
+            <div class="tx">
+              <div>Internet fibra <small>Fixo mensal · Dia 10</small></div>
+              <strong>-R$ 119,90</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="reveal">
+      <div class="section-head">
+        <div class="section-tag">O problema</div>
+        <h2>Chega de descobrir que passou do limite só quando a fatura fecha</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card problem reveal">
+          <div class="card-icon">!</div>
+          <h3>Passar o mês no escuro</h3>
+          <p>Sem saber quanto ainda cabe no orçamento de hoje, pequenos gastos diários se acumulam e viram surpresa no fim do ciclo.</p>
+        </div>
+        <div class="card problem reveal">
+          <div class="card-icon">!</div>
+          <h3>Planilhas difíceis ou apps invasivos</h3>
+          <p>Planilhas dão trabalho no celular, e muitos apps financeiros cobram mensalidade e exigem conectar sua conta bancária na nuvem.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="reveal">
+      <div class="section-head">
+        <div class="section-tag">Vantagens e benefícios</div>
+        <h2>Clareza diária com privacidade absoluta</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card reveal">
+          <div class="card-icon">📊</div>
+          <h3>Cota do dia, da semana e do ciclo</h3>
+          <p>Traduz seu orçamento em quanto você pode gastar hoje, na semana e até o próximo pagamento, carregando sobras ou excessos automaticamente entre períodos.</p>
+        </div>
+        <div class="card reveal">
+          <div class="card-icon">🗓️</div>
+          <h3>Fixos, assinaturas e parcelamentos</h3>
+          <p>Acompanha contas mensais, anuais e compras parceladas com histórico de reajustes para você nunca perder o controle do comprometido.</p>
+        </div>
+        <div class="card reveal">
+          <div class="card-icon">🤝</div>
+          <h3>Divisão de gastos e valores a receber</h3>
+          <p>Marca despesas divididas por pessoa e organiza quem ainda precisa te acertar, separando o que é gasto seu do que vai voltar.</p>
+        </div>
+        <div class="card reveal">
+          <div class="card-icon">📈</div>
+          <h3>Relatórios visuais e previsão de gastos</h3>
+          <p>Visão por mês ou por ciclo, distribuição por categoria (fixos e variáveis) e exportação ou backup local em JSON quando você quiser.</p>
+        </div>
+      </div>
+      <div class="card reveal" style="margin-top: 20px; border-color: rgba(127, 209, 168, 0.35);">
+        <div class="card-icon" style="background: rgba(127,209,168,0.14); color: var(--pos);">🔒</div>
+        <h3>Privacidade total (100% offline)</h3>
+        <p>O Ledger nem sequer declara permissão de internet no Android e não pede conexão com bancos. Todos os seus lançamentos ficam exclusivamente no seu aparelho.</p>
+      </div>
+    </section>
+
+    <section id="instalar" class="reveal">
+      <div class="section-head">
+        <div class="section-tag">Instalação rápida</div>
+        <h2>Como instalar o APK no Android</h2>
+      </div>
+      <div class="grid-3">
+        <div class="card reveal">
+          <div class="step-num">1</div>
+          <h3>Baixe o APK</h3>
+          <p>Toque no botão de download nesta página pelo seu celular Android para baixar a versão v1.5 direto do GitHub Releases.</p>
+        </div>
+        <div class="card reveal">
+          <div class="step-num">2</div>
+          <h3>Libere a instalação</h3>
+          <p>Se o sistema solicitar, permita instalar aplicativos desconhecidos pelo seu navegador e confirme a instalação.</p>
+        </div>
+        <div class="card reveal">
+          <div class="step-num">3</div>
+          <h3>Defina seu ciclo</h3>
+          <p>Configure seu orçamento inicial e o dia do pagamento para ver imediatamente sua cota diária.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="reveal">
+      <div class="cta-box">
+        <svg class="cta-logo" viewBox="0 0 108 108" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect width="108" height="108" rx="22" fill="#0A0A0B"/>
+          <path fill="#D9C7A3" d="M44,36 h6 v30 h16 v6 h-22 z"/>
+          <path fill="#8A7C5F" d="M44,72 h22 v3 h-22 z"/>
+        </svg>
+        <h2>Assuma o controle do seu dinheiro sem expor seus dados</h2>
+        <p>Grátis, leve, 100% offline e direto no seu Android.</p>
+        <a class="btn-primary" href="https://github.com/Andevll/ledger-app/releases/download/v1.5.0/Ledger-1.5.apk">
+          Baixar Ledger v1.5 (.apk)
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      Ledger para Android · Distribuição oficial via <a href="https://github.com/Andevll/ledger-app/releases" style="text-decoration: underline;">GitHub Releases</a>
+    </div>
+  </footer>
+
+  <script>
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e, idx) => {
+        if (e.isIntersecting) {
+          e.target.style.transitionDelay = `${(idx % 3) * 80}ms`;
+          e.target.classList.add('in');
+          io.unobserve(e.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+    // Smooth currency counter on load
+    const qEl = document.getElementById('quotaVal');
+    const target = 84.50;
+    const start = performance.now();
+    function tick(now) {
+      const p = Math.min((now - start) / 950, 1);
+      const ease = 1 - Math.pow(1 - p, 3);
+      const val = (target * ease).toFixed(2).replace('.', ',');
+      qEl.textContent = `R$ ${val}`;
+      if (p < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    const phone = document.getElementById('phoneCard');
+    if (window.matchMedia('(pointer: fine)').matches) {
+      phone.addEventListener('mousemove', (e) => {
+        const r = phone.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5;
+        const y = (e.clientY - r.top) / r.height - 0.5;
+        phone.style.animation = 'none';
+        phone.style.transform = `rotateY(${x * 12}deg) rotateX(${-y * 12}deg) translateY(-4px)`;
+      });
+      phone.addEventListener('mouseleave', () => {
+        phone.style.transform = '';
+        phone.style.animation = 'floatPhone 6s ease-in-out infinite';
+      });
+    }
+  </script>
+</body>
+</html>
